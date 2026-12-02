@@ -2,7 +2,6 @@
 import sys
 
 from glfw.GLFW import *
-
 from OpenGL.GL import *
 from OpenGL.GLU import *
 
@@ -26,9 +25,20 @@ light_diffuse = [0.8, 0.8, 0.0, 1.0]
 light_specular = [1.0, 1.0, 1.0, 1.0]
 light_position = [0.0, 0.0, 10.0, 1.0]
 
+light1_ambient = [0.0, 0.0, 0.1, 1.0]
+light1_diffuse = [0.0, 0.2, 0.8, 1.0]
+light1_specular = [1.0, 1.0, 1.0, 1.0]
+light1_position = [-10.0, 5.0, 5.0, 1.0]
+
 att_constant = 1.0
 att_linear = 0.05
 att_quadratic = 0.001
+
+# Pomocnicze zmienne do wyboru składowej (0-8: 3 typy światła x 3 kanały RGB)
+light_components = [light_ambient, light_diffuse, light_specular]
+comp_names = ["ambient", "diffuse", "specular"]
+chan_names = ["R", "G", "B"]
+selected_idx = 0
 
 
 def startup():
@@ -50,9 +60,19 @@ def startup():
     glLightf(GL_LIGHT0, GL_LINEAR_ATTENUATION, att_linear)
     glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, att_quadratic)
 
+    glLightfv(GL_LIGHT1, GL_AMBIENT, light1_ambient)
+    glLightfv(GL_LIGHT1, GL_DIFFUSE, light1_diffuse)
+    glLightfv(GL_LIGHT1, GL_SPECULAR, light1_specular)
+    glLightfv(GL_LIGHT1, GL_POSITION, light1_position)
+
+    glLightf(GL_LIGHT1, GL_CONSTANT_ATTENUATION, att_constant)
+    glLightf(GL_LIGHT1, GL_LINEAR_ATTENUATION, att_linear)
+    glLightf(GL_LIGHT1, GL_QUADRATIC_ATTENUATION, att_quadratic)
+
     glShadeModel(GL_SMOOTH)
     glEnable(GL_LIGHTING)
     glEnable(GL_LIGHT0)
+    glEnable(GL_LIGHT1)
 
 
 def shutdown():
@@ -64,6 +84,11 @@ def render(time):
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glLoadIdentity()
+
+    # Aktualizacja kolorów GL_LIGHT0 w każdej klatce
+    glLightfv(GL_LIGHT0, GL_AMBIENT, light_ambient)
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, light_diffuse)
+    glLightfv(GL_LIGHT0, GL_SPECULAR, light_specular)
 
     gluLookAt(viewer[0], viewer[1], viewer[2],
               0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
@@ -100,8 +125,30 @@ def update_viewport(window, width, height):
 
 
 def keyboard_key_callback(window, key, scancode, action, mods):
-    if key == GLFW_KEY_ESCAPE and action == GLFW_PRESS:
+    global selected_idx
+
+    if action != GLFW_PRESS:
+        return
+
+    if key == GLFW_KEY_ESCAPE:
         glfwSetWindowShouldClose(window, GLFW_TRUE)
+
+    # Zmiana wybranej składowej klawiszem Spacji
+    if key == GLFW_KEY_SPACE:
+        selected_idx = (selected_idx + 1) % 9
+
+    comp = selected_idx // 3
+    chan = selected_idx % 3
+
+    # Zmiana wartości o 0.1 w zakresie [0.0, 1.0]
+    if key == GLFW_KEY_UP:
+        light_components[comp][chan] = round(min(1.0, light_components[comp][chan] + 0.1), 1)
+    elif key == GLFW_KEY_DOWN:
+        light_components[comp][chan] = round(max(0.0, light_components[comp][chan] - 0.1), 1)
+
+    if key in (GLFW_KEY_SPACE, GLFW_KEY_UP, GLFW_KEY_DOWN):
+        print(f"Wybrano: {comp_names[comp]}[{chan_names[chan]}] = {light_components[comp][chan]} | "
+              f"A:{light_ambient[:3]} D:{light_diffuse[:3]} S:{light_specular[:3]}")
 
 
 def mouse_motion_callback(window, x_pos, y_pos):
