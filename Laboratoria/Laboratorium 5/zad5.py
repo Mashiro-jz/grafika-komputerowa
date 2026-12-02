@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import sys
+import math
 
 from glfw.GLFW import *
-
 from OpenGL.GL import *
 from OpenGL.GLU import *
 
@@ -15,6 +15,8 @@ pix2angle = 1.0
 left_mouse_button_pressed = 0
 mouse_x_pos_old = 0
 delta_x = 0
+
+show_normals = True  # Przełącznik wizualizacji wektorów (Spacja)
 
 mat_ambient = [1.0, 1.0, 1.0, 1.0]
 mat_diffuse = [1.0, 1.0, 1.0, 1.0]
@@ -29,6 +31,77 @@ light_position = [0.0, 0.0, 10.0, 1.0]
 att_constant = 1.0
 att_linear = 0.05
 att_quadratic = 0.001
+
+N = 30
+tab = [[[0.0] * 3 for _ in range(N)] for _ in range(N)]
+normals = [[[0.0] * 3 for _ in range(N)] for _ in range(N)]
+
+
+def calculate_egg():
+    for i in range(N):
+        u = i / (N - 1)
+        for j in range(N):
+            v = j / (N - 1)
+
+            poly = -90 * u**5 + 225 * u**4 - 270 * u**3 + 180 * u**2 - 45 * u
+            x = poly * math.cos(math.pi * v)
+            y = 160 * u**4 - 320 * u**3 + 160 * u**2 - 5
+            z = poly * math.sin(math.pi * v)
+            tab[i][j] = [x, y, z]
+
+            # Poprawne wektory na dolnym (u=0, u=1) i górnym (u=0.5) biegunie
+            if i == 0 or i == N - 1:
+                normals[i][j] = [0.0, -1.0, 0.0]
+                continue
+            if abs(u - 0.5) < 1e-6:
+                normals[i][j] = [0.0, 1.0, 0.0]
+                continue
+
+            d_poly = -450 * u**4 + 900 * u**3 - 810 * u**2 + 360 * u - 45
+            xu = d_poly * math.cos(math.pi * v)
+            xv = math.pi * (-poly) * math.sin(math.pi * v)
+            yu = 640 * u**3 - 960 * u**2 + 320 * u
+            yv = 0.0
+            zu = d_poly * math.sin(math.pi * v)
+            zv = -math.pi * (-poly) * math.cos(math.pi * v)
+
+            nx = yu * zv - zu * yv
+            ny = zu * xv - xu * zv
+            nz = xu * yv - yu * xv
+
+            length = math.sqrt(nx**2 + ny**2 + nz**2)
+            nx, ny, nz = nx / length, ny / length, nz / length
+
+            # Odwrócenie wektorów na drugiej połowie modelu
+            if u > 0.5:
+                nx, ny, nz = -nx, -ny, -nz
+
+            normals[i][j] = [nx, ny, nz]
+
+
+def draw_egg():
+    for i in range(N - 1):
+        glBegin(GL_TRIANGLE_STRIP)
+        for j in range(N):
+            glNormal3fv(normals[i][j])
+            glVertex3fv(tab[i][j])
+            glNormal3fv(normals[i + 1][j])
+            glVertex3fv(tab[i + 1][j])
+        glEnd()
+
+
+def draw_normals():
+    glDisable(GL_LIGHTING)
+    glColor3f(1.0, 1.0, 1.0)
+    glBegin(GL_LINES)
+    for i in range(N):
+        for j in range(N):
+            p = tab[i][j]
+            n = normals[i][j]
+            glVertex3fv(p)
+            glVertex3f(p[0] + n[0], p[1] + n[1], p[2] + n[2])
+    glEnd()
+    glEnable(GL_LIGHTING)
 
 
 def startup():
@@ -54,6 +127,8 @@ def startup():
     glEnable(GL_LIGHTING)
     glEnable(GL_LIGHT0)
 
+    calculate_egg()
+
 
 def shutdown():
     pass
@@ -72,11 +147,10 @@ def render(time):
         theta += delta_x * pix2angle
 
     glRotatef(theta, 0.0, 1.0, 0.0)
+    draw_egg()
 
-    quadric = gluNewQuadric()
-    gluQuadricDrawStyle(quadric, GLU_FILL)
-    gluSphere(quadric, 3.0, 10, 10)
-    gluDeleteQuadric(quadric)
+    if show_normals:
+        draw_normals()
 
     glFlush()
 
@@ -100,8 +174,12 @@ def update_viewport(window, width, height):
 
 
 def keyboard_key_callback(window, key, scancode, action, mods):
+    global show_normals
+
     if key == GLFW_KEY_ESCAPE and action == GLFW_PRESS:
         glfwSetWindowShouldClose(window, GLFW_TRUE)
+    if key == GLFW_KEY_SPACE and action == GLFW_PRESS:
+        show_normals = not show_normals
 
 
 def mouse_motion_callback(window, x_pos, y_pos):
